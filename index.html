@@ -1,0 +1,413 @@
+<!DOCTYPE html>
+<html lang="ar">
+<head>
+<meta charset="UTF-8">
+<title>نظام فواتير عربي</title>
+<style>
+body { font-family: Arial, sans-serif; background:#f0f2f5; margin:0; padding:0; direction: rtl; }
+header { background:#007bff; color:white; padding:15px; text-align:center; }
+input, select, button { padding:8px; margin:5px; }
+button { border:none; cursor:pointer; }
+button:hover { opacity:0.8; }
+#loginDiv, #mainDiv { width:90%; max-width:1200px; margin:20px auto; background:white; padding:20px; border-radius:8px; box-shadow:0 0 10px rgba(0,0,0,0.1); text-align:center; display:none; }
+nav { margin-bottom:15px; }
+nav button { margin:5px; padding:8px 12px; }
+#invoiceContent { display:flex; gap:10px; }
+#productSidebar { width:40%; max-height:600px; overflow-y:auto; display:flex; flex-wrap:wrap; gap:10px; }
+.productCard { border:1px solid #ccc; padding:10px; border-radius:5px; width:calc(50% - 10px); cursor:pointer; background:#e9ecef; text-align:center; }
+.productCard:hover { background:#d0e0ff; }
+#invoiceMain { width:60%; }
+#cart, #reportList, #productList, #bestProductsList, #salesList { list-style:none; padding:0; }
+li { background:#e9ecef; margin:5px 0; padding:10px; border-radius:5px; position:relative; }
+li button { position:absolute; right:10px; top:5px; background:red; color:white; padding:2px 5px; font-size:12px; }
+#total { font-size:20px; color:green; margin-top:15px; }
+h2,h3 { margin:10px 0; }
+#logoPreview { max-width:100px; margin:10px auto; display:block; }
+</style>
+</head>
+<body>
+
+<header><h1>نظام الفواتير العربي</h1></header>
+
+<div id="loginDiv">
+<h2>تسجيل الدخول</h2>
+<input id="username" placeholder="اسم المستخدم">
+<input id="password" type="password" placeholder="كلمة السر">
+<button onclick="login()">دخول</button>
+<p id="loginMsg" style="color:red;"></p>
+</div>
+
+<div id="mainDiv">
+<nav>
+<button onclick="showSection('invoice')">فاتورة جديدة</button>
+<button onclick="showSection('reports')">تقارير الفواتير</button>
+<button onclick="showSection('inventory')">إدارة المخزن</button>
+<button onclick="showSection('sales')">مبيعات اليوم/الأسبوع/الشهر</button>
+<button onclick="showSection('bestProducts')">الأكثر مبيعًا</button>
+<button onclick="logout()">تسجيل خروج</button>
+</nav>
+
+<!-- فاتورة جديدة -->
+<div id="invoice" style="display:none;">
+<h2>🧾 فاتورة جديدة</h2>
+<img id="logoPreview" src="" alt="لوجو المحل">
+<h3 id="storeName"></h3>
+
+<div id="invoiceContent">
+  <div id="productSidebar"></div>
+  <div id="invoiceMain">
+    <input id="clientName" placeholder="اسم العميل">
+    <select id="categoryFilter"><option value="">كل التصنيفات</option></select>
+    <input id="search" placeholder="ابحث باسم او كود المنتج">
+    <h3>المنتجات المختارة</h3>
+    <ul id="cart"></ul>
+    <h3 id="total">المجموع: 0</h3>
+    <div>
+      <button onclick="newInvoice()">🆕 فاتورة جديدة</button>
+      <button onclick="printInvoice()">🖨️ طباعة</button>
+      <button onclick="saveInvoice()">💾 حفظ الفاتورة</button>
+    </div>
+  </div>
+</div>
+</div>
+
+<!-- تقارير الفواتير -->
+<div id="reports" style="display:none;">
+<h2>📊 تقارير الفواتير</h2>
+<button onclick="filterReports('today')">اليوم</button>
+<button onclick="filterReports('week')">الأسبوع</button>
+<button onclick="filterReports('month')">الشهر</button>
+<ul id="reportList"></ul>
+</div>
+
+<!-- إدارة المخزن -->
+<div id="inventory" style="display:none;">
+<h2>🛒 إدارة المخزن</h2>
+<input id="newName" placeholder="اسم المنتج">
+<input id="newPrice" placeholder="السعر" type="number">
+<input id="newQty" placeholder="الكمية" type="number">
+<input id="newCategory" placeholder="التصنيف">
+<button onclick="addProduct()">➕ إضافة منتج</button>
+<ul id="productList"></ul>
+<h3>تعديل اسم المحل و اللوجو</h3>
+<input id="newStoreName" placeholder="اسم المحل">
+<input id="newLogo" placeholder="رابط اللوجو">
+<button onclick="updateStoreInfo()">✔ حفظ</button>
+</div>
+
+<!-- مبيعات اليوم/الأسبوع/الشهر -->
+<div id="sales" style="display:none;">
+<h2>💰 المبيعات</h2>
+<button onclick="showSales('today')">اليوم</button>
+<button onclick="showSales('week')">الأسبوع</button>
+<button onclick="showSales('month')">الشهر</button>
+<ul id="salesList"></ul>
+</div>
+
+<!-- المنتجات الأكثر مبيعًا -->
+<div id="bestProducts" style="display:none;">
+<h2>🏆 المنتجات الأكثر مبيعًا</h2>
+<button onclick="showBest('today')">اليوم</button>
+<button onclick="showBest('week')">الأسبوع</button>
+<button onclick="showBest('month')">الشهر</button>
+<ul id="bestProductsList"></ul>
+</div>
+
+<script>
+// =================== المستخدمين ===================
+const users = [
+  {username:"admin", password:"admin123", role:"admin"},
+  {username:"cashier", password:"cashier123", role:"cashier"}
+];
+let currentUser = null;
+
+// =================== البيانات ===================
+let products = [
+  {id:1,name:"كولا",price:10,qty:20,category:"مشروبات"},
+  {id:2,name:"شيبسي",price:5,qty:15,category:"وجبات خفيفة"},
+  {id:3,name:"عصير",price:8,qty:10,category:"مشروبات"},
+  {id:4,name:"بسكويت",price:6,qty:12,category:"حلويات"}
+];
+let cart = [];
+let total = 0;
+let invoiceNumber = parseInt(localStorage.getItem("invoiceNumber") || "1000");
+let storeName = localStorage.getItem("storeName") || "المحل الافتراضي";
+let storeLogo = localStorage.getItem("storeLogo") || "";
+
+// =================== عناصر الصفحة ===================
+const loginDiv = document.getElementById("loginDiv");
+const mainDiv = document.getElementById("mainDiv");
+const productSidebar = document.getElementById("productSidebar");
+const cartList = document.getElementById("cart");
+const totalText = document.getElementById("total");
+const searchInput = document.getElementById("search");
+const clientInput = document.getElementById("clientName");
+const categoryFilter = document.getElementById("categoryFilter");
+const reportList = document.getElementById("reportList");
+const productList = document.getElementById("productList");
+const logoPreview = document.getElementById("logoPreview");
+const storeNameDisplay = document.getElementById("storeName");
+const salesList = document.getElementById("salesList");
+const bestProductsList = document.getElementById("bestProductsList");
+
+// =================== تسجيل الدخول ===================
+function login(){
+  const username = document.getElementById("username").value;
+  const password = document.getElementById("password").value;
+  let user = users.find(u=>u.username===username && u.password===password);
+  if(user){
+    currentUser = user;
+    loginDiv.style.display="none";
+    mainDiv.style.display="block";
+    if(user.role==="cashier"){
+      document.getElementById("inventory").style.display="none";
+      document.getElementById("reports").style.display="none";
+      document.getElementById("sales").style.display="none";
+      document.getElementById("bestProducts").style.display="none";
+    }
+    updateStoreDisplay();
+    displayProducts();
+    updateCategories();
+  } else {
+    document.getElementById("loginMsg").innerText="❌ اسم مستخدم أو كلمة سر خاطئة";
+  }
+}
+
+function logout(){
+  currentUser = null;
+  loginDiv.style.display="block";
+  mainDiv.style.display="none";
+}
+
+// =================== تصنيفات ===================
+function updateCategories() {
+  let cats = [...new Set(products.map(p=>p.category))];
+  categoryFilter.innerHTML='<option value="">كل التصنيفات</option>';
+  cats.forEach(c=>{
+    let opt=document.createElement("option");
+    opt.value=c;
+    opt.innerText=c;
+    categoryFilter.appendChild(opt);
+  });
+}
+
+// =================== عرض المنتجات في مربعات ===================
+function displayProducts(list=products){
+  productSidebar.innerHTML="";
+  list.forEach(p=>{
+    let card=document.createElement("div");
+    card.className="productCard";
+    card.innerHTML=`${p.name}<br>${p.price} جنيه<br>الكمية: ${p.qty}`;
+    card.onclick=()=>addToCart(p);
+    productSidebar.appendChild(card);
+  });
+}
+
+// =================== إضافة للفاتورة ===================
+function addToCart(product){
+  if(product.qty<=0){ alert("❌ المنتج خلص"); return; }
+  product.qty--;
+  if(product.qty<=5){ alert("⚠ المنتج قرب يخلص: "+product.name); playAlert(); }
+  cart.push({...product, qty:1});
+  updateCart();
+  displayProducts();
+}
+
+function updateCart(){
+  cartList.innerHTML="";
+  total=0;
+  cart.forEach((p,index)=>{
+    let li=document.createElement("li");
+    li.innerText=`${p.name} - ${p.price} جنيه - الكمية: ${p.qty}`;
+    let delBtn=document.createElement("button");
+    delBtn.innerText="✖";
+    delBtn.onclick=()=>removeFromCart(index);
+    li.appendChild(delBtn);
+    cartList.appendChild(li);
+    total+=p.price*p.qty;
+  });
+  totalText.innerText="المجموع: "+total;
+}
+
+function removeFromCart(index){
+  let prod = cart[index];
+  let original = products.find(p=>p.id===prod.id);
+  if(original) original.qty += prod.qty;
+  cart.splice(index,1);
+  updateCart();
+  displayProducts();
+}
+
+// =================== بحث + تصنيف ===================
+function filterProducts(){
+  let searchVal=searchInput.value.toLowerCase();
+  let catVal=categoryFilter.value;
+  let filtered=products.filter(p=>{
+    return (p.name.toLowerCase().includes(searchVal)||p.id.toString().includes(searchVal)) && (catVal===""||p.category===catVal);
+  });
+  displayProducts(filtered);
+}
+searchInput.addEventListener("input",filterProducts);
+categoryFilter.addEventListener("change",filterProducts);
+
+// =================== فاتورة جديدة ===================
+function newInvoice(){ cart=[]; updateCart(); clientInput.value=""; displayProducts(); }
+
+// =================== حفظ واسترجاع ===================
+function saveInvoice(){
+  if(cart.length===0){ alert("❌ الفاتورة فارغة"); return; }
+  let clientNameVal = clientInput.value || "عميل مجهول";
+  invoiceNumber++;
+  let invoice = { number:invoiceNumber, client:clientNameVal, products:cart, total:total, date:new Date().toISOString(), storeName, storeLogo };
+  let savedInvoices = JSON.parse(localStorage.getItem("invoices") || "[]");
+  savedInvoices.push(invoice);
+  localStorage.setItem("invoices",JSON.stringify(savedInvoices));
+  localStorage.setItem("invoiceNumber",invoiceNumber);
+  alert("✔ تم حفظ الفاتورة رقم "+invoiceNumber);
+  newInvoice();
+}
+
+// =================== طباعة ===================
+function printInvoice(){
+  let printContent = `<h2>${storeName}</h2><img src="${storeLogo}" style="max-width:100px"><ul>`;
+  cart.forEach(p=>{
+    printContent+=`<li>${p.name} - ${p.price} جنيه - الكمية: ${p.qty}</li>`;
+  });
+  printContent+=`</ul><h3>المجموع: ${total} جنيه</h3>`;
+  let win = window.open();
+  win.document.write(printContent);
+  win.print();
+  win.close();
+}
+
+// =================== تنبيهات صوتية ===================
+function playAlert(){
+  let audio=new Audio('https://www.soundjay.com/buttons/sounds/beep-07.mp3'); audio.play();
+}
+
+// =================== التنقل بين الأقسام ===================
+function showSection(section){
+  ['invoice','reports','inventory','sales','bestProducts'].forEach(s=>document.getElementById(s).style.display='none');
+  document.getElementById(section).style.display='block';
+  if(section==='invoice') displayProducts();
+  if(section==='inventory') displayProductList();
+}
+
+// =================== إدارة المخزن ===================
+function addProduct(){
+  let name=document.getElementById("newName").value;
+  let price=parseFloat(document.getElementById("newPrice").value);
+  let qty=parseInt(document.getElementById("newQty").value);
+  let category=document.getElementById("newCategory").value;
+  if(!name||!price||!qty||!category){ alert("❌ كل الحقول مطلوبة"); return; }
+  let id=products.length?Math.max(...products.map(p=>p.id))+1:1;
+  products.push({id,name,price,qty,category});
+  updateCategories(); displayProducts(); displayProductList();
+  document.getElementById("newName").value="";
+  document.getElementById("newPrice").value="";
+  document.getElementById("newQty").value="";
+  document.getElementById("newCategory").value="";
+}
+
+function displayProductList(){
+  productList.innerHTML="";
+  products.forEach((p,index)=>{
+    let li=document.createElement("li");
+    li.innerText=`${p.name} - ${p.price} جنيه - ${p.qty} قطعة - ${p.category}`;
+    let delBtn=document.createElement("button");
+    delBtn.innerText="✖";
+    delBtn.onclick=()=>{ if(confirm("هل تريد حذف المنتج؟")){ products.splice(index,1); displayProductList(); displayProducts(); updateCategories(); } };
+    li.appendChild(delBtn);
+    productList.appendChild(li);
+  });
+}
+
+// =================== تحديث اسم المحل واللوجو ===================
+function updateStoreInfo(){
+  let newName = document.getElementById("newStoreName").value;
+  let newLogo = document.getElementById("newLogo").value;
+  if(newName) storeName=newName;
+  if(newLogo) storeLogo=newLogo;
+  localStorage.setItem("storeName",storeName);
+  localStorage.setItem("storeLogo",storeLogo);
+  updateStoreDisplay();
+  alert("✔ تم تحديث اسم المحل واللوجو");
+}
+function updateStoreDisplay(){ logoPreview.src = storeLogo; storeNameDisplay.innerText = storeName; }
+
+// =================== تقارير الفواتير ===================
+function filterReports(period){
+  reportList.innerHTML="";
+  let savedInvoices = JSON.parse(localStorage.getItem("invoices")||"[]");
+  let now = new Date();
+  let filtered = savedInvoices.filter(inv=>{
+    let invDate = new Date(inv.date);
+    if(period==="today") return invDate.toDateString()===now.toDateString();
+    if(period==="week"){ let oneWeekAgo=new Date(); oneWeekAgo.setDate(now.getDate()-7); return invDate>=oneWeekAgo; }
+    if(period==="month") return invDate.getMonth()===now.getMonth() && invDate.getFullYear()===now.getFullYear();
+  });
+  filtered.forEach(inv=>{
+    let li=document.createElement("li");
+    li.innerHTML=`رقم: ${inv.number} - ${inv.client} - ${inv.total} جنيه - ${new Date(inv.date).toLocaleString()}<br>المحل: ${inv.storeName}`;
+    reportList.appendChild(li);
+  });
+}
+
+// =================== مبيعات اليوم/الأسبوع/الشهر ===================
+function showSales(period){
+  salesList.innerHTML="";
+  let savedInvoices = JSON.parse(localStorage.getItem("invoices")||"[]");
+  let now = new Date();
+  let filtered = savedInvoices.filter(inv=>{
+    let invDate = new Date(inv.date);
+    if(period==="today") return invDate.toDateString()===now.toDateString();
+    if(period==="week"){ let oneWeekAgo=new Date(); oneWeekAgo.setDate(now.getDate()-7); return invDate>=oneWeekAgo; }
+    if(period==="month") return invDate.getMonth()===now.getMonth() && invDate.getFullYear()===now.getFullYear();
+  });
+  let sum = filtered.reduce((acc,inv)=>acc+inv.total,0);
+  filtered.forEach(inv=>{
+    let li=document.createElement("li");
+    li.innerHTML=`رقم: ${inv.number} - ${inv.client} - ${inv.total} جنيه - ${new Date(inv.date).toLocaleString()}`;
+    salesList.appendChild(li);
+  });
+  let totalLi=document.createElement("li");
+  totalLi.innerHTML=`<strong>إجمالي المبيعات: ${sum} جنيه</strong>`;
+  salesList.appendChild(totalLi);
+}
+
+// =================== المنتجات الأكثر مبيعًا ===================
+function showBest(period){
+  bestProductsList.innerHTML="";
+  let savedInvoices = JSON.parse(localStorage.getItem("invoices")||"[]");
+  let now = new Date();
+  let filtered = savedInvoices.filter(inv=>{
+    let invDate = new Date(inv.date);
+    if(period==="today") return invDate.toDateString()===now.toDateString();
+    if(period==="week"){ let oneWeekAgo=new Date(); oneWeekAgo.setDate(now.getDate()-7); return invDate>=oneWeekAgo; }
+    if(period==="month") return invDate.getMonth()===now.getMonth() && invDate.getFullYear()===now.getFullYear();
+  });
+  let productCount={};
+  filtered.forEach(inv=>{
+    inv.products.forEach(p=>{
+      if(!productCount[p.name]) productCount[p.name]=0;
+      productCount[p.name]+=p.qty;
+    });
+  });
+  let sorted = Object.entries(productCount).sort((a,b)=>b[1]-a[1]);
+  sorted.forEach(([name,qty])=>{
+    let li=document.createElement("li");
+    li.innerText=`${name} - تم بيعه ${qty} قطعة`;
+    bestProductsList.appendChild(li);
+  });
+}
+
+// =================== تحميل الصفحة ===================
+window.onload=function(){
+  loginDiv.style.display="block";
+  mainDiv.style.display="none";
+  updateStoreDisplay();
+};
+</script>
+
+</body>
+</html>
